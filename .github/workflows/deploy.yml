@@ -80,9 +80,18 @@ jobs:
           api_url=$(terraform -chdir=../infrastructure output -raw api_url)
           bucket=$(terraform -chdir=../infrastructure output -raw frontend_bucket)
 
+          echo "Frontend bucket: [$bucket]"
+          echo "API URL: [$api_url]"
+
+          if [ -z "$bucket" ]; then
+            echo "ERROR: Terraform returned an empty frontend bucket name."
+            exit 1
+          fi
+
           npm ci
           VITE_API_URL="$api_url" npm run build
           aws s3 sync dist "s3://${bucket}" --delete
+
 
       - name: Package backend
         run: |
