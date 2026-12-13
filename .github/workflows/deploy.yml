@@ -68,8 +68,6 @@ jobs:
           terraform init -input=false
           terraform validate
           terraform plan -input=false -out=tfplan -var="confirm_budget=true"
-          echo "Terraform plan generated successfully. Awaiting review before deployment."
-          exit 0
           terraform apply -input=false -auto-approve tfplan
 
       - name: Publish frontend
