@@ -213,6 +213,8 @@ jobs:
 
           instance_id=$(terraform -chdir=infrastructure output -raw ec2_instance_id)
           website_url=$(terraform -chdir=infrastructure output -raw frontend_url)
+          api_url=$(terraform -chdir=infrastructure output -raw api_url)
+          data_volume_id=$(terraform -chdir=infrastructure output -raw data_volume_id)
           db_password=$(terraform -chdir=infrastructure output -raw database_password)
 
           aws ec2 start-instances \
@@ -259,6 +261,7 @@ jobs:
 
           export POSTGRES_PASSWORD='${db_password}'
           export CORS_ORIGINS='${website_url}'
+          export DATA_VOLUME_ID='${data_volume_id}'
 
           /opt/taskflow/scripts/start.sh
           EOF
@@ -280,11 +283,21 @@ jobs:
 
           aws ssm wait command-executed \
             --command-id "$command_id" \
-            --instance-id "$instance_id"
+            --instance-id "$instance_id" || true
 
-          aws ssm get-command-invocation \
+          invocation=$(aws ssm get-command-invocation \
             --command-id "$command_id" \
-            --instance-id "$instance_id"
+            --instance-id "$instance_id" \
+            --output json)
+
+          echo "$invocation" | jq -r '.StandardOutputContent'
+          echo "$invocation" | jq -r '.StandardErrorContent' >&2
+
+          status=$(echo "$invocation" | jq -r '.Status')
+          if [ "$status" != "Success" ]; then
+            echo "SSM command finished with status: ${status}" >&2
+            exit 1
+          fi
 
           echo "TaskFlow frontend: ${website_url}"
           echo "TaskFlow API: ${api_url}"

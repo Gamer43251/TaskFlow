@@ -21,6 +21,11 @@ output "ec2_instance_id" {
   value       = aws_instance.taskflow.id
 }
 
+output "data_volume_id" {
+  description = "EBS volume that stores PostgreSQL data"
+  value       = aws_ebs_volume.data.id
+}
+
 output "ec2_public_ip" {
   description = "TaskFlow EC2 public IP"
   value       = aws_eip.taskflow.public_ip
