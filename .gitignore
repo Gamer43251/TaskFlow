@@ -23,3 +23,17 @@
 # Operating system
 .DS_Store
 Thumbs.db
+
+
+# Terraform
+**/.terraform/*
+*.tfstate
+*.tfstate.*
+*.tfvars
+*.tfvars.json
+crash.log
+crash.*.log
+
+# AWS credentials
+.aws/
+
