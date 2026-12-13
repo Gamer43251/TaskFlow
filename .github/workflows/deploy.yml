@@ -248,7 +248,7 @@ jobs:
           #!/bin/bash
           set -euo pipefail
 
-          dnf install -y unzip curl
+          dnf install -y unzip
 
           curl -fsSL '${BACKEND_PACKAGE_URL}' -o /tmp/backend.zip
 
