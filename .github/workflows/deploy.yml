@@ -126,6 +126,13 @@ jobs:
           terraform init -input=false
           terraform validate
 
+          # Learner Lab denies s3:GetBucketObjectLockConfiguration, so Terraform
+          # cannot refresh aws_s3_bucket resources still recorded in state.
+          addrs=$(terraform state list | grep -E '^aws_s3_' || true)
+          if [ -n "$addrs" ]; then
+            terraform state rm $addrs
+          fi
+
           terraform plan \
             -input=false \
             -out=tfplan \

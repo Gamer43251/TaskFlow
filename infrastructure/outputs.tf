@@ -1,17 +1,14 @@
 
 output "frontend_bucket" {
-  description = "S3 bucket hosting the TaskFlow frontend"
-  value       = aws_s3_bucket.frontend.bucket
-}
-
-output "frontend_url" {
-  description = "Public TaskFlow frontend website URL"
-  value       = "http://${aws_s3_bucket.frontend.bucket}.s3-website-${var.aws_region}.amazonaws.com"
+  value = local.frontend_bucket
 }
 
 output "artifact_bucket" {
-  description = "Private S3 bucket for backend deployment packages"
-  value       = aws_s3_bucket.artifacts.bucket
+  value = local.artifacts_bucket
+}
+
+output "frontend_url" {
+  value = "http://${local.frontend_bucket}.s3-website-${var.aws_region}.amazonaws.com"
 }
 
 output "api_url" {
