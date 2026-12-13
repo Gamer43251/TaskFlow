@@ -26,7 +26,7 @@ jobs:
           aws-access-key-id: ${{ secrets.AWS_ACCESS_KEY_ID }}
           aws-secret-access-key: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
           aws-session-token: ${{ secrets.AWS_SESSION_TOKEN }}
-          aws-region: us-east-1
+          aws-region: ${{ env.AWS_REGION }}
 
       - name: Set up Terraform
         uses: hashicorp/setup-terraform@v3
@@ -35,6 +35,10 @@ jobs:
         uses: actions/setup-node@v4
         with:
           node-version: "22"
+
+      # --------------------------------------------------
+      # Prepare Terraform remote state
+      # --------------------------------------------------
 
       - name: Prepare Terraform state bucket
         run: |
@@ -61,14 +65,80 @@ jobs:
             --server-side-encryption-configuration \
             '{"Rules":[{"ApplyServerSideEncryptionByDefault":{"SSEAlgorithm":"AES256"}}]}'
 
+      # --------------------------------------------------
+      # Prepare application S3 buckets
+      # --------------------------------------------------
+
+      - name: Prepare frontend and artifact buckets
+        run: |
+          set -euo pipefail
+
+          account=$(aws sts get-caller-identity \
+            --query Account --output text)
+
+          frontend="taskflow-frontend-${account}"
+          artifacts="taskflow-artifacts-${account}"
+
+          for bucket in "$frontend" "$artifacts"; do
+            if ! aws s3api head-bucket \
+              --bucket "$bucket" 2>/dev/null; then
+              aws s3api create-bucket \
+                --bucket "$bucket" \
+                --region "$AWS_REGION"
+            fi
+          done
+
+          # Configure public frontend website
+          aws s3api put-public-access-block \
+            --bucket "$frontend" \
+            --public-access-block-configuration \
+            BlockPublicAcls=false,IgnorePublicAcls=false,BlockPublicPolicy=false,RestrictPublicBuckets=false
+
+          aws s3api put-bucket-website \
+            --bucket "$frontend" \
+            --website-configuration \
+            '{"IndexDocument":{"Suffix":"index.html"},"ErrorDocument":{"Key":"index.html"}}'
+
+          aws s3api put-bucket-policy \
+            --bucket "$frontend" \
+            --policy "{\"Version\":\"2012-10-17\",\"Statement\":[{\"Sid\":\"PublicReadWebsite\",\"Effect\":\"Allow\",\"Principal\":\"*\",\"Action\":\"s3:GetObject\",\"Resource\":\"arn:aws:s3:::${frontend}/*\"}]}"
+
+          # Keep backend deployment artifacts private
+          aws s3api put-public-access-block \
+            --bucket "$artifacts" \
+            --public-access-block-configuration \
+            BlockPublicAcls=true,IgnorePublicAcls=true,BlockPublicPolicy=true,RestrictPublicBuckets=true
+
+          aws s3api put-bucket-encryption \
+            --bucket "$artifacts" \
+            --server-side-encryption-configuration \
+            '{"Rules":[{"ApplyServerSideEncryptionByDefault":{"SSEAlgorithm":"AES256"}}]}'
+
+      # --------------------------------------------------
+      # Deploy infrastructure
+      # --------------------------------------------------
+
       - name: Apply Terraform infrastructure
         working-directory: infrastructure
         run: |
           set -euo pipefail
+
           terraform init -input=false
           terraform validate
-          terraform plan -input=false -out=tfplan -var="confirm_budget=true"
-          terraform apply -input=false -auto-approve tfplan
+
+          terraform plan \
+            -input=false \
+            -out=tfplan \
+            -var="confirm_budget=true"
+
+          terraform apply \
+            -input=false \
+            -auto-approve \
+            tfplan
+
+      # --------------------------------------------------
+      # Build and publish frontend
+      # --------------------------------------------------
 
       - name: Publish frontend
         working-directory: frontend
@@ -78,25 +148,35 @@ jobs:
           api_url=$(terraform -chdir=../infrastructure output -raw api_url)
           bucket=$(terraform -chdir=../infrastructure output -raw frontend_bucket)
 
-          echo "Frontend bucket: [$bucket]"
-          echo "API URL: [$api_url]"
-
-          if [ -z "$bucket" ]; then
-            echo "ERROR: Terraform returned an empty frontend bucket name."
-            exit 1
-          fi
+          echo "Frontend bucket: ${bucket}"
+          echo "API URL: ${api_url}"
 
           npm ci
+
           VITE_API_URL="$api_url" npm run build
+
           aws s3 sync dist "s3://${bucket}" --delete
 
+      # --------------------------------------------------
+      # Package backend
+      # --------------------------------------------------
 
       - name: Package backend
         run: |
           set -euo pipefail
 
           cd backend
-          zip -r ../backend.zip app requirements.txt Dockerfile docker-compose.yml scripts
+
+          zip -r ../backend.zip \
+            app \
+            requirements.txt \
+            Dockerfile \
+            docker-compose.yml \
+            scripts
+
+      # --------------------------------------------------
+      # Upload backend deployment package
+      # --------------------------------------------------
 
       - name: Upload backend package
         id: package
@@ -105,7 +185,8 @@ jobs:
 
           artifacts=$(terraform -chdir=infrastructure output -raw artifact_bucket)
 
-          aws s3 cp backend.zip "s3://${artifacts}/backend.zip"
+          aws s3 cp backend.zip \
+            "s3://${artifacts}/backend.zip"
 
           presign=$(aws s3 presign \
             "s3://${artifacts}/backend.zip" \
@@ -113,7 +194,13 @@ jobs:
 
           echo "presign=$presign" >> "$GITHUB_OUTPUT"
 
+      # --------------------------------------------------
+      # Deploy backend through AWS Systems Manager
+      # --------------------------------------------------
+
       - name: Deploy backend through SSM
+        env:
+          BACKEND_PACKAGE_URL: ${{ steps.package.outputs.presign }}
         run: |
           set -euo pipefail
 
@@ -121,8 +208,11 @@ jobs:
           website_url=$(terraform -chdir=infrastructure output -raw frontend_url)
           db_password=$(terraform -chdir=infrastructure output -raw database_password)
 
-          aws ec2 start-instances --instance-ids "$instance_id"
-          aws ec2 wait instance-status-ok --instance-ids "$instance_id"
+          aws ec2 start-instances \
+            --instance-ids "$instance_id"
+
+          aws ec2 wait instance-status-ok \
+            --instance-ids "$instance_id"
 
           online=false
 
@@ -151,10 +241,11 @@ jobs:
 
           dnf install -y unzip curl
 
-          curl -fsSL '${{ steps.package.outputs.presign }}' -o /tmp/backend.zip
+          curl -fsSL '${BACKEND_PACKAGE_URL}' -o /tmp/backend.zip
 
           rm -rf /opt/taskflow
           mkdir -p /opt/taskflow
+
           unzip -o /tmp/backend.zip -d /opt/taskflow
 
           chmod +x /opt/taskflow/scripts/start.sh
@@ -189,3 +280,4 @@ jobs:
             --instance-id "$instance_id"
 
           echo "TaskFlow frontend: ${website_url}"
+          echo "TaskFlow API: ${api_url}"
