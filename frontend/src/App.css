@@ -54,6 +54,12 @@
   padding: 12px 15px;
   border-radius: 8px;
   font-size: 14px;
+  font-family: inherit;
+  text-align: left;
+  width: 100%;
+  background: none;
+  border: 0;
+  cursor: pointer;
   transition: background-color 0.2s, color 0.2s;
 }
 
@@ -183,7 +189,48 @@
 .task-section-header p {
   font-size: 13px;
   color: #999999;
-  margin-bottom: 25px;
+  margin-bottom: 0;
+}
+
+.task-controls {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  margin: 20px 0;
+}
+
+.task-controls .control {
+  flex: 1 1 180px;
+}
+
+.task-controls .form-label {
+  color: #eeeeee;
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.task-controls .form-control,
+.task-controls .form-select {
+  background-color: #191919;
+  border: 1px solid #444444;
+  color: #ffffff;
+}
+
+.task-controls .form-control:focus,
+.task-controls .form-select:focus {
+  background-color: #191919;
+  color: #ffffff;
+  border-color: #b51f35;
+  box-shadow: 0 0 0 0.2rem rgba(181, 31, 53, 0.2);
+}
+
+.task-controls .form-control::placeholder {
+  color: #777777;
+}
+
+.task-controls .form-select option {
+  background-color: #242424;
+  color: #ffffff;
 }
 
 .empty-state {
@@ -333,6 +380,10 @@
   .sidebar-nav {
     flex-direction: row;
     flex-wrap: wrap;
+  }
+
+  .sidebar-nav .nav-link {
+    width: auto;
   }
 
   .sidebar-footer {

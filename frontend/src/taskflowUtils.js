@@ -67,3 +67,63 @@ export function sortByPriority(tasks) {
     })
     .map(({ task }) => task)
 }
+
+export function filterByStatus(tasks, status) {
+  if (status === 'outstanding') {
+    return tasks.filter((task) => !task.is_completed)
+  }
+
+  if (status === 'completed') {
+    return tasks.filter((task) => task.is_completed)
+  }
+
+  return tasks
+}
+
+export function filterByPriority(tasks, priority) {
+  if (!priority || priority === 'all') {
+    return tasks
+  }
+
+  return tasks.filter((task) => task.priority === priority)
+}
+
+export function searchByTitle(tasks, query) {
+  const needle = String(query ?? '').trim().toLowerCase()
+
+  if (!needle) {
+    return tasks
+  }
+
+  return tasks.filter((task) => task.title.toLowerCase().includes(needle))
+}
+
+export function sortByDueDate(tasks) {
+  return tasks
+    .map((task, index) => ({ task, index }))
+    .sort((left, right) => {
+      const leftDue = dateOnly(left.task.due_date)
+      const rightDue = dateOnly(right.task.due_date)
+
+      if (leftDue === null && rightDue === null) {
+        return left.index - right.index
+      }
+
+      if (leftDue === null) {
+        return 1
+      }
+
+      if (rightDue === null) {
+        return -1
+      }
+
+      const difference = leftDue.getTime() - rightDue.getTime()
+
+      if (difference !== 0) {
+        return difference
+      }
+
+      return left.index - right.index
+    })
+    .map(({ task }) => task)
+}

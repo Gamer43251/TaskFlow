@@ -9,7 +9,11 @@ import {
 import {
   completionStats,
   dueWithinDays,
+  filterByPriority,
+  filterByStatus,
   overdueTasks,
+  searchByTitle,
+  sortByDueDate,
   sortByPriority,
 } from './taskflowUtils'
 import './App.css'
@@ -19,6 +23,27 @@ const EMPTY_FORM = {
   description: '',
   due_date: '',
   priority: 'Medium',
+}
+
+const VIEWS = {
+  dashboard: {
+    label: 'Dashboard',
+    status: 'all',
+    detail: "Here's an overview of your tasks.",
+    listDetail: 'Every task in your workspace.',
+  },
+  tasks: {
+    label: 'My Tasks',
+    status: 'outstanding',
+    detail: 'Tasks you still need to do.',
+    listDetail: 'Outstanding tasks in your workspace.',
+  },
+  completed: {
+    label: 'Completed',
+    status: 'completed',
+    detail: 'Tasks you have finished.',
+    listDetail: 'Finished tasks in your workspace.',
+  },
 }
 
 function dateInputValue(value) {
@@ -49,12 +74,21 @@ function App() {
   const [editingTask, setEditingTask] = useState(null)
   const [showModal, setShowModal] = useState(false)
   const [form, setForm] = useState(EMPTY_FORM)
+  const [view, setView] = useState('dashboard')
+  const [search, setSearch] = useState('')
+  const [priorityFilter, setPriorityFilter] = useState('all')
+  const [sortOrder, setSortOrder] = useState('priority')
 
   const today = new Date()
   const stats = completionStats(tasks)
   const overdue = overdueTasks(tasks, today)
   const dueSoon = dueWithinDays(tasks, today, 7)
-  const visibleTasks = sortByPriority(tasks)
+  const currentView = VIEWS[view]
+  const viewTasks = filterByStatus(tasks, currentView.status)
+  const matchingTasks = filterByPriority(searchByTitle(viewTasks, search), priorityFilter)
+  const visibleTasks =
+    sortOrder === 'due' ? sortByDueDate(matchingTasks) : sortByPriority(matchingTasks)
+  const emptyCopy = emptyStateCopy(tasks, viewTasks, view)
 
   async function loadTasks() {
     setLoading(true)
@@ -196,9 +230,16 @@ function App() {
 
         <nav className="sidebar-nav">
           <p className="nav-heading">WORKSPACE</p>
-          <a href="#" className="nav-link active">Dashboard</a>
-          <a href="#" className="nav-link">My Tasks</a>
-          <a href="#" className="nav-link">Completed</a>
+          {Object.entries(VIEWS).map(([key, item]) => (
+            <button
+              key={key}
+              type="button"
+              className={`nav-link${view === key ? ' active' : ''}`}
+              onClick={() => setView(key)}
+            >
+              {item.label}
+            </button>
+          ))}
         </nav>
 
         <div className="sidebar-footer">
@@ -209,8 +250,8 @@ function App() {
       <main className="main-content">
         <header className="topbar">
           <div>
-            <h2>Dashboard</h2>
-            <p>Here's an overview of your tasks.</p>
+            <h2>{currentView.label}</h2>
+            <p>{currentView.detail}</p>
           </div>
 
           <div className="api-indicator">
@@ -255,8 +296,8 @@ function App() {
           <div className="card-body">
             <div className="task-section-header d-flex justify-content-between align-items-center">
               <div>
-                <h4>My Tasks</h4>
-                <p>Your current tasks will appear here.</p>
+                <h4>{currentView.label}</h4>
+                <p>{currentView.listDetail}</p>
               </div>
 
               <button
@@ -265,6 +306,48 @@ function App() {
               >
                 + New Task
               </button>
+            </div>
+
+            <div className="task-controls">
+              <div className="control">
+                <label className="form-label" htmlFor="task-search">Search</label>
+                <input
+                  id="task-search"
+                  type="search"
+                  className="form-control"
+                  placeholder="Search by title"
+                  value={search}
+                  onChange={(event) => setSearch(event.target.value)}
+                />
+              </div>
+
+              <div className="control">
+                <label className="form-label" htmlFor="priority-filter">Priority</label>
+                <select
+                  id="priority-filter"
+                  className="form-select"
+                  value={priorityFilter}
+                  onChange={(event) => setPriorityFilter(event.target.value)}
+                >
+                  <option value="all">All priorities</option>
+                  <option value="High">High</option>
+                  <option value="Medium">Medium</option>
+                  <option value="Low">Low</option>
+                </select>
+              </div>
+
+              <div className="control">
+                <label className="form-label" htmlFor="task-sort">Sort</label>
+                <select
+                  id="task-sort"
+                  className="form-select"
+                  value={sortOrder}
+                  onChange={(event) => setSortOrder(event.target.value)}
+                >
+                  <option value="priority">Priority</option>
+                  <option value="due">Due date</option>
+                </select>
+              </div>
             </div>
 
             {loading && <p className="task-status">Loading tasks...</p>}
@@ -280,8 +363,8 @@ function App() {
 
             {!loading && !loadError && visibleTasks.length === 0 && (
               <div className="empty-state">
-                <h5>No tasks yet</h5>
-                <p>When you create tasks, they'll appear here.</p>
+                <h5>{emptyCopy.title}</h5>
+                <p>{emptyCopy.detail}</p>
               </div>
             )}
 
@@ -442,6 +525,34 @@ function App() {
       </main>
     </div>
   )
+}
+
+function emptyStateCopy(tasks, viewTasks, view) {
+  if (tasks.length === 0) {
+    return {
+      title: 'No tasks yet',
+      detail: "When you create tasks, they'll appear here.",
+    }
+  }
+
+  if (viewTasks.length === 0 && view === 'tasks') {
+    return {
+      title: 'No outstanding tasks',
+      detail: 'Tasks you still need to do will appear here.',
+    }
+  }
+
+  if (viewTasks.length === 0 && view === 'completed') {
+    return {
+      title: 'No completed tasks',
+      detail: 'Finished tasks will appear here.',
+    }
+  }
+
+  return {
+    title: 'No tasks match',
+    detail: 'Try a different search or priority.',
+  }
 }
 
 function SummaryCard({ label, value, detail }) {

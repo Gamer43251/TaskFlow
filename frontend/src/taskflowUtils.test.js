@@ -2,7 +2,11 @@ import { describe, expect, it } from 'vitest'
 import {
   completionStats,
   dueWithinDays,
+  filterByPriority,
+  filterByStatus,
   overdueTasks,
+  searchByTitle,
+  sortByDueDate,
   sortByPriority,
 } from './taskflowUtils'
 
@@ -104,5 +108,86 @@ describe('sortByPriority', () => {
     const second = task({ id: 2, title: 'Second', priority: 'High' })
 
     expect(sortByPriority([first, second]).map((item) => item.id)).toEqual([1, 2])
+  })
+})
+
+describe('filterByStatus', () => {
+  const outstanding = task({ id: 1, title: 'Open', is_completed: false })
+  const completed = task({ id: 2, title: 'Done', is_completed: true })
+
+  it('returns an empty list when there are no tasks', () => {
+    expect(filterByStatus([], 'outstanding')).toEqual([])
+  })
+
+  it('keeps outstanding tasks and completed tasks apart', () => {
+    expect(filterByStatus([outstanding, completed], 'outstanding')).toEqual([outstanding])
+    expect(filterByStatus([outstanding, completed], 'completed')).toEqual([completed])
+  })
+
+  it('returns every task when the status is all', () => {
+    expect(filterByStatus([outstanding, completed], 'all')).toEqual([
+      outstanding,
+      completed,
+    ])
+  })
+})
+
+describe('filterByPriority', () => {
+  const high = task({ id: 1, priority: 'High' })
+  const medium = task({ id: 2, priority: 'Medium' })
+  const low = task({ id: 3, priority: 'Low' })
+
+  it('returns an empty list when there are no tasks', () => {
+    expect(filterByPriority([], 'High')).toEqual([])
+  })
+
+  it('keeps one priority at a time', () => {
+    expect(filterByPriority([high, medium, low], 'High')).toEqual([high])
+    expect(filterByPriority([high, medium, low], 'Medium')).toEqual([medium])
+    expect(filterByPriority([high, medium, low], 'Low')).toEqual([low])
+  })
+
+  it('returns every task when the priority is all', () => {
+    expect(filterByPriority([high, medium, low], 'all')).toEqual([high, medium, low])
+  })
+})
+
+describe('searchByTitle', () => {
+  const milk = task({ id: 1, title: 'Buy milk' })
+  const bread = task({ id: 2, title: 'Buy bread' })
+
+  it('returns an empty list when there are no tasks', () => {
+    expect(searchByTitle([], 'milk')).toEqual([])
+  })
+
+  it('returns the full list for a blank search', () => {
+    expect(searchByTitle([milk, bread], '   ')).toEqual([milk, bread])
+  })
+
+  it('matches a title without caring about case', () => {
+    expect(searchByTitle([milk, bread], 'MILK')).toEqual([milk])
+  })
+})
+
+describe('sortByDueDate', () => {
+  it('returns an empty list when there are no tasks', () => {
+    expect(sortByDueDate([])).toEqual([])
+  })
+
+  it('orders earliest dates first and leaves undated tasks last', () => {
+    const later = task({ id: 1, due_date: '2026-12-20' })
+    const undated = task({ id: 2, due_date: null })
+    const sooner = task({ id: 3, due_date: '2026-12-15' })
+
+    expect(sortByDueDate([later, undated, sooner]).map((item) => item.id)).toEqual([
+      3, 1, 2,
+    ])
+  })
+
+  it('keeps the existing order when due dates are equal', () => {
+    const first = task({ id: 1, due_date: '2026-12-15' })
+    const second = task({ id: 2, due_date: '2026-12-15' })
+
+    expect(sortByDueDate([first, second]).map((item) => item.id)).toEqual([1, 2])
   })
 })
